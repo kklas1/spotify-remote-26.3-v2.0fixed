@@ -12,7 +12,7 @@ import java.util.List;
 
 /** Themeable glass music panel: now playing, song search (YT Music / Spotify) and a colour settings page. */
 public class SpotifyScreen extends Screen {
-	private static final int W = 300, H = 224, TOP = 8;
+	private static final int W = 300, H = 244, TOP = 8;
 	private static final int ROWS = 4, ROW_H = 22;
 	private static final long ANIM_NS = 230_000_000L;
 
@@ -38,6 +38,7 @@ public class SpotifyScreen extends Screen {
 	private boolean closing = false, animDone = false;
 	private int scroll = 0;
 	private boolean settingsOpen = false;
+	private boolean queueTab = false;
 	private int dragging = -1;
 	private boolean seekDrag = false;
 	private float seekFrac = 0f;
@@ -91,6 +92,10 @@ public class SpotifyScreen extends Screen {
 	private int swatchY() { return TOP + 94; }
 	private int toggleY() { return TOP + 184; }
 	private int actionY() { return TOP + 204; }
+	private int actionY2() { return TOP + 224; }
+	private int volDownX() { return px() + 230; }
+	private int volUpX() { return px() + 246; }
+	private int volY() { return btnY() + 2; }
 
 	private static final int BAR_W = 210;
 
@@ -107,6 +112,7 @@ public class SpotifyScreen extends Screen {
 	}
 
 	private List<MusicSearch.Result> current() {
+		if (queueTab) return PlayQueue.items();
 		return source == MusicSearch.Source.YTMUSIC ? ytResults : spResults;
 	}
 
@@ -217,6 +223,15 @@ public class SpotifyScreen extends Screen {
 		Glass.triangleRight(ctx, c2 - 5, cy, 3, 8);
 		Glass.fill(ctx, c2 + 3, cy - 3, c2 + 5, cy + 4, 0xFFFFFFFF);
 
+		// ---- volume - / +
+		int vy = volY();
+		Glass.button(ctx, volDownX(), vy, 14, ready && inCircle(mx, my, volDownX(), vy, 14));
+		Glass.button(ctx, volUpX(), vy, 14, ready && inCircle(mx, my, volUpX(), vy, 14));
+		int vdx = volDownX() + 7, vux = volUpX() + 7, vcy = vy + 7;
+		Glass.fill(ctx, vdx - 3, vcy - 1, vdx + 4, vcy + 1, 0xFFFFFFFF);
+		Glass.fill(ctx, vux - 3, vcy - 1, vux + 4, vcy + 1, 0xFFFFFFFF);
+		Glass.fill(ctx, vux - 1, vcy - 3, vux + 1, vcy + 4, 0xFFFFFFFF);
+
 		if (settingsOpen) {
 			drawSettings(ctx, mx, my, ready);
 			return;
@@ -224,11 +239,15 @@ public class SpotifyScreen extends Screen {
 
 		// ---- source tabs
 		int ty = py + 78;
-		boolean yt = source == MusicSearch.Source.YTMUSIC;
+		boolean yt = !queueTab && source == MusicSearch.Source.YTMUSIC;
+		boolean sp = !queueTab && source == MusicSearch.Source.SPOTIFY;
 		Glass.pill(ctx, px + 10, ty, 64, 16, yt, ready && inRect(mx, my, px + 10, ty, 64, 16));
-		Glass.pill(ctx, px + 78, ty, 64, 16, !yt, ready && inRect(mx, my, px + 78, ty, 64, 16));
+		Glass.pill(ctx, px + 78, ty, 64, 16, sp, ready && inRect(mx, my, px + 78, ty, 64, 16));
+		Glass.pill(ctx, px + 146, ty, 64, 16, queueTab, ready && inRect(mx, my, px + 146, ty, 64, 16));
 		Glass.textCentered(ctx, font, "YT Music", px + 42, ty + 4, Glass.WHITE);
 		Glass.textCentered(ctx, font, "Spotify", px + 110, ty + 4, Glass.WHITE);
+		int qn = PlayQueue.items().size();
+		Glass.textCentered(ctx, font, qn > 0 ? "Queue " + qn : "Queue", px + 178, ty + 4, Glass.WHITE);
 
 		// ---- search field
 		Glass.field(ctx, px + 10, py + 98, W - 20, 18);
@@ -244,12 +263,18 @@ public class SpotifyScreen extends Screen {
 		int px = px(), ly = listY();
 		List<MusicSearch.Result> list = current();
 		if (list.isEmpty()) {
-			boolean yt = source == MusicSearch.Source.YTMUSIC;
-			Glass.text(ctx, font, "Type a song, press Enter", px + 14, ly + 6, Glass.SOFT);
-			Glass.text(ctx, font, yt ? "Click a result: plays quietly in the background"
-				: "Click a result: opens Spotify search (Shift = app)", px + 14, ly + 20, Glass.MUTED);
+			if (queueTab) {
+				Glass.text(ctx, font, "Queue is empty", px + 14, ly + 6, Glass.SOFT);
+				Glass.text(ctx, font, "Press + on a YT Music result to queue it", px + 14, ly + 20, Glass.MUTED);
+			} else {
+				boolean yt = source == MusicSearch.Source.YTMUSIC;
+				Glass.text(ctx, font, "Type a song, press Enter", px + 14, ly + 6, Glass.SOFT);
+				Glass.text(ctx, font, yt ? "Click a result: plays quietly in the background"
+					: "Click a result: opens Spotify search (Shift = app)", px + 14, ly + 20, Glass.MUTED);
+			}
 			return;
 		}
+		boolean canQueue = queueTab || source == MusicSearch.Source.YTMUSIC;
 		scroll = Math.max(0, Math.min(scroll, Math.max(0, list.size() - ROWS)));
 		for (int i = 0; i < ROWS; i++) {
 			int idx = scroll + i;
@@ -263,11 +288,27 @@ public class SpotifyScreen extends Screen {
 			Images.Tex t = Images.thumb(r.thumbUrl());
 			if (t != null) Images.drawSquare(ctx, t, px + 14, y + 2, 17);
 
+			int btnW = canQueue ? 17 : 0;
 			int durW = r.duration().isEmpty() ? 0 : font.width(r.duration()) + 6;
-			int textW = W - 20 - 28 - 10 - durW;
+			int textW = W - 20 - 28 - 10 - durW - btnW;
 			Glass.text(ctx, font, Glass.trim(font, r.title(), textW), px + 38, y + 3, Glass.WHITE);
 			Glass.text(ctx, font, Glass.trim(font, r.artist(), textW), px + 38, y + 12, Glass.SOFT);
-			if (durW > 0) Glass.text(ctx, font, r.duration(), px + W - 14 - (durW - 6), y + 7, Glass.MUTED);
+			if (durW > 0) Glass.text(ctx, font, r.duration(), px + W - 14 - (durW - 6) - btnW, y + 7, Glass.MUTED);
+
+			if (canQueue) {
+				int bx = px + W - 27, by = y + 4;
+				Glass.button(ctx, bx, by, 13, ready && inRect(mx, my, bx, by, 13, 13));
+				int cx = bx + 6, cy = by + 6;
+				if (queueTab) { // x = remove from queue
+					for (int k = -2; k <= 2; k++) {
+						Glass.fill(ctx, cx + k, cy + k, cx + k + 1, cy + k + 1, 0xFFFFFFFF);
+						Glass.fill(ctx, cx + k, cy - k, cx + k + 1, cy - k + 1, 0xFFFFFFFF);
+					}
+				} else {        // + = add to queue
+					Glass.fill(ctx, cx - 3, cy, cx + 4, cy + 1, 0xFFFFFFFF);
+					Glass.fill(ctx, cx, cy - 3, cx + 1, cy + 4, 0xFFFFFFFF);
+				}
+			}
 		}
 	}
 
@@ -357,6 +398,10 @@ public class SpotifyScreen extends Screen {
 		drawAction(ctx, px + 12, ay, 78, "Reset colors", mx, my, ready);
 		drawAction(ctx, px + 98, ay, 84, "Open browser", mx, my, ready);
 		drawAction(ctx, px + 190, ay, 88, "Close browser", mx, my, ready);
+
+		int ay2 = actionY2();
+		drawAction(ctx, px + 12, ay2, 150, "Move / resize HUD", mx, my, ready);
+		drawAction(ctx, px + 170, ay2, 100, "Reset HUD", mx, my, ready);
 	}
 
 	private boolean settingsClick(double mx, double my) {
@@ -385,6 +430,10 @@ public class SpotifyScreen extends Screen {
 		if (inRect(mx, my, px + 12, ay, 78, 16)) { Config.resetColors(); return true; }
 		if (inRect(mx, my, px + 98, ay, 84, 16)) { BrowserHost.showWindow(); return true; }
 		if (inRect(mx, my, px + 190, ay, 88, 16)) { BrowserHost.closeAsync(); return true; }
+
+		int ay2 = actionY2();
+		if (inRect(mx, my, px + 12, ay2, 150, 16)) { Config.save(); this.minecraft.gui.setScreen(new HudEditScreen()); return true; }
+		if (inRect(mx, my, px + 170, ay2, 100, 16)) { Config.resetHud(); return true; }
 		return true;
 	}
 
@@ -392,6 +441,7 @@ public class SpotifyScreen extends Screen {
 	private void runSearch() {
 		String q = field.getValue().trim();
 		if (q.isEmpty()) return;
+		queueTab = false;
 		MusicSearch.Source src = source;
 		note = "Searching...";
 		Thread t = new Thread(() -> {
@@ -436,6 +486,9 @@ public class SpotifyScreen extends Screen {
 			}
 		}
 
+		if (inCircle(mx, my, volDownX(), volY(), 14)) { SpotifyRemoteClient.act(MediaControl.Action.VOLUME_DOWN, "Volume -"); return true; }
+		if (inCircle(mx, my, volUpX(), volY(), 14)) { SpotifyRemoteClient.act(MediaControl.Action.VOLUME_UP, "Volume +"); return true; }
+
 		if (inCircle(mx, my, gearX(), gearY(), 16)) {
 			settingsOpen = !settingsOpen;
 			if (settingsOpen) { field.setFocused(false); this.setFocused(null); } else Config.save();
@@ -444,18 +497,41 @@ public class SpotifyScreen extends Screen {
 		if (settingsOpen) return settingsClick(mx, my);
 
 		int ty = py + 78;
-		if (inRect(mx, my, px + 10, ty, 64, 16)) { source = MusicSearch.Source.YTMUSIC; scroll = 0; note = ""; return true; }
-		if (inRect(mx, my, px + 78, ty, 64, 16)) { source = MusicSearch.Source.SPOTIFY; scroll = 0; note = ""; return true; }
+		if (inRect(mx, my, px + 10, ty, 64, 16)) { queueTab = false; source = MusicSearch.Source.YTMUSIC; scroll = 0; note = ""; return true; }
+		if (inRect(mx, my, px + 78, ty, 64, 16)) { queueTab = false; source = MusicSearch.Source.SPOTIFY; scroll = 0; note = ""; return true; }
+		if (inRect(mx, my, px + 146, ty, 64, 16)) { queueTab = true; scroll = 0; note = ""; return true; }
 
 		List<MusicSearch.Result> list = current();
 		for (int i = 0; i < ROWS; i++) {
 			int idx = scroll + i;
 			if (idx >= list.size()) break;
-			if (inRect(mx, my, px + 10, listY() + i * ROW_H, W - 20, ROW_H - 1)) {
+			int ry = listY() + i * ROW_H;
+			if (inRect(mx, my, px + 10, ry, W - 20, ROW_H - 1)) {
 				MusicSearch.Result r = list.get(idx);
+				boolean canQueue = queueTab || source == MusicSearch.Source.YTMUSIC;
+				if (canQueue && inRect(mx, my, px + W - 27, ry + 4, 13, 13)) {
+					if (queueTab) {
+						PlayQueue.remove(idx);
+						SpotifyRemoteClient.toast("Removed from queue");
+					} else {
+						PlayQueue.add(r);
+						SpotifyRemoteClient.toast("Queued: " + r.title());
+					}
+					return true;
+				}
 				try {
-					MusicSearch.open(source, r, this.minecraft.hasShiftDown());
-					SpotifyRemoteClient.toast(source == MusicSearch.Source.YTMUSIC ? "Playing: " + r.title() : "Opening Spotify...");
+					if (queueTab) {
+						PlayQueue.remove(idx);
+						PlayQueue.playNow(r);
+						SpotifyRemoteClient.toast("Playing: " + r.title());
+					} else if (source == MusicSearch.Source.YTMUSIC) {
+						PlayQueue.playNow(r);
+						SpotifyRemoteClient.toast("Playing: " + r.title());
+					} else {
+						MusicSearch.open(source, r, this.minecraft.hasShiftDown());
+						PlayQueue.disarm();
+						SpotifyRemoteClient.toast("Opening Spotify...");
+					}
 				} catch (Exception e) {
 					SpotifyRemoteClient.toast("Could not open browser");
 				}
@@ -496,6 +572,11 @@ public class SpotifyScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mx, double my, double hAmount, double vAmount) {
+		if (my < TOP + 76) { // scrolling over the top part of the panel changes the volume
+			boolean up = vAmount > 0;
+			SpotifyRemoteClient.act(up ? MediaControl.Action.VOLUME_UP : MediaControl.Action.VOLUME_DOWN, up ? "Volume +" : "Volume -");
+			return true;
+		}
 		if (settingsOpen) return true;
 		scroll = Math.max(0, Math.min(scroll - (int) Math.signum(vAmount), Math.max(0, current().size() - ROWS)));
 		return true;

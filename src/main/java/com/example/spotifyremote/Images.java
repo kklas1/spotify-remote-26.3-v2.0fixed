@@ -87,47 +87,81 @@ public final class Images {
 	private Images() {}
 
 	public static Tex cover(NowPlaying.State s) {
-		if (!s.active() || s.coverPath().isEmpty()) return null;
+		if (!s.active()) return null;
 		String path = s.coverPath();
-		if (path.equals(loadedPath)) return coverTex;
-		if (!path.equals(loadingPath)) {
-			loadingPath = path; // cleared only when the render thread has finished with this load
-			IO.execute(() -> {
-				Path p = Path.of(path);
-				Tex t = null;
-				try {
-					t = square(ImageIO.read(new ByteArrayInputStream(Files.readAllBytes(p))), COVER_N);
-				} catch (Throwable e) {
-					SpotifyRemoteClient.LOGGER.warn("Cover load failed: {}", e.toString());
+		if (!path.isEmpty()) {
+			if (path.equals(loadedPath)) {
+				if (coverTex != null) return coverTex;
+				// the Windows thumbnail could not be decoded: fall through to the online fallback
+			} else {
+				if (!path.equals(loadingPath)) {
+					loadingPath = path; // cleared only when the render thread has finished with this load
+					IO.execute(() -> {
+						Path p = Path.of(path);
+						Tex t = null;
+						try {
+							t = square(ImageIO.read(new ByteArrayInputStream(Files.readAllBytes(p))), COVER_N);
+						} catch (Throwable e) {
+							SpotifyRemoteClient.LOGGER.warn("Cover load failed: {}", e.toString());
+						}
+						Tex loaded = t;
+						Minecraft.getInstance().execute(() -> {
+							coverTex = loaded;
+							loadedPath = path;
+							loadingPath = "";
+							try { Files.deleteIfExists(p); } catch (Exception ignored) {}
+						});
+					});
 				}
-				Tex loaded = t;
-				Minecraft.getInstance().execute(() -> {
-					coverTex = loaded;
-					loadedPath = path;
-					loadingPath = "";
-					try { Files.deleteIfExists(p); } catch (Exception ignored) {}
-				});
-			});
+				return null;
+			}
 		}
-		return null;
+		return fallback(s);
+	}
+
+	// ---- fallback: no cover from Windows, so look the song up online (iTunes artwork, then YouTube thumbnail)
+	private static final Map<String, String> coverUrls = new ConcurrentHashMap<>();
+	private static final Set<String> coverAsking = ConcurrentHashMap.newKeySet();
+
+	private static Tex fallback(NowPlaying.State s) {
+		if (s.title().isEmpty()) return null;
+		String key = s.title() + "|" + s.artist();
+		String url = coverUrls.get(key);
+		if (url == null) {
+			if (coverAsking.add(key)) {
+				String title = s.title(), artist = s.artist();
+				IO.execute(() -> {
+					String u = MusicSearch.coverUrl(title, artist);
+					coverUrls.put(key, u);
+					SpotifyRemoteClient.LOGGER.info("Fallback cover for '{}': {}", key, u.isEmpty() ? "none found" : u);
+				});
+			}
+			return null;
+		}
+		return url.isEmpty() ? null : webTex(url, COVER_N);
 	}
 
 	/** Returns the thumbnail if it is loaded, otherwise starts loading it and returns null. */
 	public static Tex thumb(String url) {
 		if (url == null || url.isEmpty()) return null;
-		Tex t = thumbs.get(url);
+		return webTex(url, THUMB_N);
+	}
+
+	private static Tex webTex(String url, int n) {
+		String key = url + "#" + n;
+		Tex t = thumbs.get(key);
 		if (t != null) return t;
-		if (!failed.contains(url) && loading.add(url)) {
+		if (!failed.contains(key) && loading.add(key)) {
 			IO.execute(() -> {
 				try {
-					Tex tex = square(ImageIO.read(new ByteArrayInputStream(download(url))), THUMB_N);
+					Tex tex = square(ImageIO.read(new ByteArrayInputStream(download(url))), n);
 					Minecraft.getInstance().execute(() -> {
-						thumbs.put(url, tex);
-						loading.remove(url);
+						thumbs.put(key, tex);
+						loading.remove(key);
 					});
 				} catch (Throwable e) {
-					SpotifyRemoteClient.LOGGER.warn("Thumbnail failed: {}", e.toString());
-					Minecraft.getInstance().execute(() -> { failed.add(url); loading.remove(url); });
+					SpotifyRemoteClient.LOGGER.warn("Image failed ({}): {}", url, e.toString());
+					Minecraft.getInstance().execute(() -> { failed.add(key); loading.remove(key); });
 				}
 			});
 		}

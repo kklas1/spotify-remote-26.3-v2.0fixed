@@ -48,6 +48,25 @@ public final class MusicSearch {
 		try { Launcher.open(uri); } catch (IOException e) { throw new RuntimeException(e); }
 	}
 
+	/** Finds a cover picture URL for a playing song: iTunes artwork if the title matches, else the first YouTube thumbnail. */
+	public static String coverUrl(String title, String artist) {
+		String q = (title + " " + artist).trim();
+		String t = title.toLowerCase();
+		try {
+			for (Result r : itunes(q)) {
+				String rt = r.title().toLowerCase();
+				if (!r.thumbUrl().isEmpty() && (rt.contains(t) || t.contains(rt))) {
+					return r.thumbUrl().replace("100x100", "300x300");
+				}
+			}
+		} catch (Exception ignored) {}
+		try {
+			List<Result> r = youtube(q);
+			if (!r.isEmpty()) return r.get(0).thumbUrl();
+		} catch (Exception ignored) {}
+		return "";
+	}
+
 	// ------------------------------------------------------------------ YouTube
 	private static List<Result> youtube(String q) throws IOException {
 		String url = "https://www.youtube.com/results?search_query=" + enc(q) + "&sp=EgIQAQ%253D%253D";

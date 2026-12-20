@@ -4,5 +4,7 @@
   "key.spotifyremote.next": "Next Track",
   "key.spotifyremote.prev": "Previous Track",
   "key.spotifyremote.panel": "Open Spotify Panel",
-  "key.spotifyremote.hud": "Toggle Now-Playing HUD"
+  "key.spotifyremote.hud": "Toggle Now-Playing HUD",
+  "key.spotifyremote.volup": "Volume Up",
+  "key.spotifyremote.voldown": "Volume Down"
 }

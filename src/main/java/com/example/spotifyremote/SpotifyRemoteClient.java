@@ -17,7 +17,8 @@ public class SpotifyRemoteClient implements ClientModInitializer {
 	public static final String MOD_ID = "spotifyremote";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-	private static KeyMapping playPause, next, prev, toggleHud;
+	private static KeyMapping playPause, next, prev, toggleHud, volUp, volDown;
+	private static final int KEY_PAGE_UP = 266, KEY_PAGE_DOWN = 267; // default volume keys (rebind in Controls)
 	public static KeyMapping openPanel;
 
 	private static volatile String toastText = "";
@@ -34,6 +35,8 @@ public class SpotifyRemoteClient implements ClientModInitializer {
 		prev = reg("key.spotifyremote.prev", InputConstants.KEY_LBRACKET, category);
 		openPanel = reg("key.spotifyremote.panel", InputConstants.KEY_U, category);
 		toggleHud = reg("key.spotifyremote.hud", InputConstants.KEY_H, category);
+		volUp = reg("key.spotifyremote.volup", KEY_PAGE_UP, category);
+		volDown = reg("key.spotifyremote.voldown", KEY_PAGE_DOWN, category);
 
 		NowPlaying.start();
 
@@ -41,6 +44,9 @@ public class SpotifyRemoteClient implements ClientModInitializer {
 			while (playPause.consumeClick()) act(MediaControl.Action.PLAY_PAUSE, "Play / Pause");
 			while (next.consumeClick()) act(MediaControl.Action.NEXT, "Next track");
 			while (prev.consumeClick()) act(MediaControl.Action.PREVIOUS, "Previous track");
+			while (volUp.consumeClick()) act(MediaControl.Action.VOLUME_UP, "Volume +");
+			while (volDown.consumeClick()) act(MediaControl.Action.VOLUME_DOWN, "Volume -");
+			PlayQueue.tick();
 			while (toggleHud.consumeClick()) {
 				Config.hud = !Config.hud;
 				Config.save();

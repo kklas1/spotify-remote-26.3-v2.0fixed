@@ -16,6 +16,9 @@ public final class Config {
 	public static boolean hud = true;
 	public static boolean sparkles = true;
 	public static boolean hiddenBrowser = true;
+	public static float hudX = 0.5f;     // HUD centre, 0..1 of screen width
+	public static float hudY = 0f;       // HUD top, 0..1 of free screen height
+	public static float hudScale = 1f;   // 0.6..2
 
 	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("spotifyremote.json");
 
@@ -32,6 +35,9 @@ public final class Config {
 				hud = b(j, "hud", hud);
 				sparkles = b(j, "sparkles", sparkles);
 				hiddenBrowser = b(j, "hiddenBrowser", hiddenBrowser);
+				hudX = Math.max(0f, Math.min(1f, f(j, "hudX", hudX)));
+				hudY = Math.max(0f, Math.min(1f, f(j, "hudY", hudY)));
+				hudScale = Math.max(0.6f, Math.min(2f, f(j, "hudScale", hudScale)));
 			}
 		} catch (Exception e) {
 			SpotifyRemoteClient.LOGGER.warn("Config load failed: {}", e.toString());
@@ -49,6 +55,9 @@ public final class Config {
 			j.addProperty("hud", hud);
 			j.addProperty("sparkles", sparkles);
 			j.addProperty("hiddenBrowser", hiddenBrowser);
+			j.addProperty("hudX", hudX);
+			j.addProperty("hudY", hudY);
+			j.addProperty("hudScale", hudScale);
 			Files.writeString(FILE, j.toString());
 		} catch (Exception e) {
 			SpotifyRemoteClient.LOGGER.warn("Config save failed: {}", e.toString());
@@ -58,6 +67,11 @@ public final class Config {
 	public static void resetColors() {
 		hue = 258f; sat = 1f; bri = 1f; opacity = 0.78f;
 		Glass.applyTheme();
+		save();
+	}
+
+	public static void resetHud() {
+		hudX = 0.5f; hudY = 0f; hudScale = 1f;
 		save();
 	}
 
