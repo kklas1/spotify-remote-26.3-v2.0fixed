@@ -1,0 +1,8 @@
+{
+  "key.category.spotifyremote.main": "Spotify Remote",
+  "key.spotifyremote.playpause": "Play / Pause",
+  "key.spotifyremote.next": "Next Track",
+  "key.spotifyremote.prev": "Previous Track",
+  "key.spotifyremote.panel": "Open Spotify Panel",
+  "key.spotifyremote.hud": "Toggle Now-Playing HUD"
+}
